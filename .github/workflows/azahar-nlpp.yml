@@ -1,0 +1,91 @@
+# Compila Azahar 2127.1.1 con la correzione OpenLinkFile per New Love Plus+.
+# Codice: github.com/azahar-emu/azahar
+# Correzione: github.com/czyrustuazon/NewLovePlusPlusEngPatcher
+name: Azahar NLPP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    container:
+      image: opensauce04/azahar-build-environment:latest
+      options: -u 1001
+    defaults:
+      run:
+        shell: bash
+    env:
+      OS: windows
+      TARGET: mxe
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: azahar-emu/azahar
+          ref: "2127.1.1"
+          submodules: recursive
+      - name: Scarica la correzione
+        uses: actions/checkout@v6
+        with:
+          repository: czyrustuazon/NewLovePlusPlusEngPatcher
+          ref: 6da7a1346a5655addf54fdcfc70b4ceecb118e1d
+          path: nlpp
+          sparse-checkout: ab_test/patches
+      - name: Applica la correzione
+        run: |
+          echo "50060129f634c0329f72875ad29b8311d30db3c8d2e77b6b3f8859b764cc04bb  nlpp/ab_test/patches/azahar-openlinkfile.patch" | sha256sum -c -
+          git apply -v nlpp/ab_test/patches/azahar-openlinkfile.patch
+          rm -rf nlpp
+      - name: Compila
+        run: ./.ci/win-mxe.sh
+      - name: Prepara lo zip
+        run: ./.ci/pack.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: azahar-nlpp-windows
+          path: artifacts/
+
+  android:
+    runs-on: ubuntu-latest
+    env:
+      OS: android
+      TARGET: vanilla
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: azahar-emu/azahar
+          ref: "2127.1.1"
+          submodules: recursive
+      - name: Scarica la correzione
+        uses: actions/checkout@v6
+        with:
+          repository: czyrustuazon/NewLovePlusPlusEngPatcher
+          ref: 6da7a1346a5655addf54fdcfc70b4ceecb118e1d
+          path: nlpp
+          sparse-checkout: ab_test/patches
+      - name: Applica la correzione
+        run: |
+          echo "50060129f634c0329f72875ad29b8311d30db3c8d2e77b6b3f8859b764cc04bb  nlpp/ab_test/patches/azahar-openlinkfile.patch" | sha256sum -c -
+          git apply -v nlpp/ab_test/patches/azahar-openlinkfile.patch
+          rm -rf nlpp
+      - name: Installa gli strumenti
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install ccache apksigner -y
+          echo "y" | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager "cmake;3.30.3"
+      - name: Compila
+        run: JAVA_HOME=$JAVA_HOME_17_X64 ./.ci/android.sh
+      - name: Prepara l'APK
+        run: ../../../.ci/pack.sh
+        working-directory: src/android/app
+        env:
+          UNPACKED: 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: azahar-nlpp-android
+          path: src/android/app/artifacts/
